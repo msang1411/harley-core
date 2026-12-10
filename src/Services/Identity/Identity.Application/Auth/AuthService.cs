@@ -36,7 +36,7 @@ public sealed class AuthService(
         {
             UserName = email,
             Email = email,
-            FullName = request.FullName?.Trim()
+            DisplayName = request.DisplayName.Trim()
         };
 
         var created = await userManager.CreateAsync(user, request.Password);
@@ -150,7 +150,7 @@ public sealed class AuthService(
             return Result<UserDto>.Failure(new Error(ErrorType.NotFound, "UserNotFound", "User not found."));
 
         var roles = await userManager.GetRolesAsync(user);
-        return Result<UserDto>.Success(new UserDto(user.Id, user.Email!, user.FullName, roles.ToList()));
+        return Result<UserDto>.Success(user.ToDto(roles));
     }
 
     private async Task<AuthResponse> IssueTokensAsync(ApplicationUser user, Guid familyId)

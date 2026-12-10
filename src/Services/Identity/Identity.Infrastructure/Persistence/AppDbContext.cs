@@ -15,6 +15,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         base.OnModelCreating(builder);
         builder.HasDefaultSchema("identity");
 
+         builder.Entity<ApplicationUser>(e =>
+        {
+            e.Property(u => u.DisplayName).HasMaxLength(50).IsRequired();
+        });
+
         builder.Entity<RefreshToken>(e =>
         {
             e.ToTable("RefreshTokens");

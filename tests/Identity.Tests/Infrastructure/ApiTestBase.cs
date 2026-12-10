@@ -11,8 +11,9 @@ public abstract class ApiTestBase(IdentityApiFactory factory)
     // Each test class gets its own client; all of them talk to the same in-process API.
     protected HttpClient Client { get; } = factory.CreateClient();
 
-    protected Task<HttpResponseMessage> RegisterRawAsync(string email, string password = TestData.Password) =>
-        Client.PostAsJsonAsync("/auth/register", new RegisterRequest(email, password, "Test User"));
+    protected Task<HttpResponseMessage> RegisterRawAsync(
+        string email, string password = TestData.Password, string displayName = "Test User") =>
+        Client.PostAsJsonAsync("/auth/register", new RegisterRequest(email, password, displayName));
 
     protected Task<HttpResponseMessage> LoginAsync(string email, string password) =>
         Client.PostAsJsonAsync("/auth/login", new LoginRequest(email, password));

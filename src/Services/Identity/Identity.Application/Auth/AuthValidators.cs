@@ -21,9 +21,11 @@ public sealed class RegisterRequestValidator : AbstractValidator<RegisterRequest
             .NotEmpty()
             .MaximumLength(128);
 
-        RuleFor(x => x.FullName)
-            .MaximumLength(100)
-            .When(x => x.FullName is not null);
+        RuleFor(x => x.DisplayName)
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty()
+            .Must(name => name.Trim().Length is >= 2 and <= 50)
+            .WithMessage("Display name must be between 2 and 50 characters.");
     }
 }
 

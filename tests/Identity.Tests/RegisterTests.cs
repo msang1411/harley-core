@@ -62,12 +62,33 @@ public sealed class RegisterTests(IdentityApiFactory factory) : ApiTestBase(fact
         Assert.True(json.GetProperty("errors").TryGetProperty("Password", out _));
     }
 
-     [Fact]
+    [Fact]
     public async Task Register_DoesNotEmitALocationHeader()
     {
         var response = await RegisterRawAsync(TestData.UniqueEmail());
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Null(response.Headers.Location);
+    }
+
+    [Fact]
+    public async Task Register_WithoutDisplayName_ReturnsValidationProblem()
+    {
+        var response = await RegisterRawAsync(TestData.UniqueEmail(), displayName: "");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var json = await ReadJsonAsync(response);
+        Assert.True(json.GetProperty("errors").TryGetProperty("DisplayName", out _));
+    }
+
+    [Fact]
+    public async Task Register_PutsTheDisplayNameInTheTokenAndNotTheEmail()
+    {
+        var response = await RegisterRawAsync(TestData.UniqueEmail(), displayName: "  Alice Writer  ");
+        var auth = await ReadAuthAsync(response);
+
+        var token = new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler().ReadJsonWebToken(auth.AccessToken);
+
+        Assert.Equal("Alice Writer", token.Claims.First(c => c.Type == "name").Value);
     }
 }

@@ -4,6 +4,7 @@ namespace Identity.Domain.Entities;
 
 public class ApplicationUser : IdentityUser<Guid>
 {
-    public string? FullName { get; set; }
+    public string DisplayName { get; set; } = string.Empty;
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }

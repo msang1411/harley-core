@@ -49,10 +49,9 @@ public sealed class JwtTokenService : ITokenService
         {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Email, user.Email!),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new("name", user.DisplayName)
         };
-        if (!string.IsNullOrWhiteSpace(user.FullName))
-            claims.Add(new Claim("name", user.FullName));
         claims.AddRange(roles.Select(r => new Claim("role", r)));
 
         var descriptor = new SecurityTokenDescriptor
