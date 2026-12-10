@@ -6,6 +6,7 @@ COPY src/Services/Identity/Identity.Domain/Identity.Domain.csproj src/Services/I
 COPY src/Services/Identity/Identity.Application/Identity.Application.csproj src/Services/Identity/Identity.Application/
 COPY src/Services/Identity/Identity.Infrastructure/Identity.Infrastructure.csproj src/Services/Identity/Identity.Infrastructure/
 COPY src/Services/Identity/Identity.Api/Identity.Api.csproj src/Services/Identity/Identity.Api/
+COPY src/BuildingBlocks/BuildingBlocks.Common/BuildingBlocks.Common.csproj src/BuildingBlocks/BuildingBlocks.Common/
 RUN dotnet restore src/Services/Identity/Identity.Api/Identity.Api.csproj
 
 COPY src/ src/

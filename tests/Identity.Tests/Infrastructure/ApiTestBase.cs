@@ -1,3 +1,5 @@
+using Microsoft.IdentityModel.JsonWebTokens;
+
 namespace Identity.Tests.Infrastructure;
 
 /// <summary>
@@ -57,4 +59,46 @@ public abstract class ApiTestBase(IdentityApiFactory factory)
         using var document = JsonDocument.Parse(text);
         return document.RootElement.Clone();
     }
+
+    protected async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, string? accessToken)
+    {
+        using var request = new HttpRequestMessage(method, url);
+        if (accessToken is not null)
+        {
+            request.Headers.Authorization = new("Bearer", accessToken);
+        }
+
+        return await Client.SendAsync(request);
+    }
+
+    protected async Task<AuthResponse> LoginSuperAdminAsync()
+    {
+        var response = await LoginAsync(TestData.SuperAdminEmail, TestData.SuperAdminPassword);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await ReadAuthAsync(response);
+    }
+
+    protected async Task<UserDto> GetUserAsync(string accessToken)
+    {
+        var response = await GetMeAsync(accessToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var user = await response.Content.ReadFromJsonAsync<UserDto>();
+        Assert.NotNull(user);
+        return user;
+    }
+
+    // Grants a role through the real API, acting as the seeded super-admin.
+    protected async Task GrantRoleAsync(Guid userId, string role)
+    {
+        var admin = await LoginSuperAdminAsync();
+        var response = await SendAsync(HttpMethod.Put, $"/auth/users/{userId}/roles/{role}", admin.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    // Reads the role claims straight from the token, without validating it.
+    protected static IReadOnlyList<string> RolesInToken(string accessToken) =>
+        new JsonWebTokenHandler().ReadJsonWebToken(accessToken).Claims
+            .Where(c => c.Type == "role")
+            .Select(c => c.Value)
+            .ToList();
 }

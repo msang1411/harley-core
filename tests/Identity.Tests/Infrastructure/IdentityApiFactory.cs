@@ -21,7 +21,11 @@ public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncL
     [
         "ConnectionStrings__Default",
         "Jwt__PrivateKeyPath",
-        "Database__AutoMigrate"
+        "Database__AutoMigrate",
+        "Seeding__Enabled",
+        "SuperAdmin__Email",
+        "SuperAdmin__Password",
+        "SuperAdmin__DisplayName"
     ];
 
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder()
@@ -49,6 +53,12 @@ public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncL
 
         // The app applies EF migrations itself on startup, exactly like in Docker.
         Environment.SetEnvironmentVariable("Database__AutoMigrate", "true");
+
+        // The app seeds roles and this super-admin on startup, exactly like in Docker.
+        Environment.SetEnvironmentVariable("Seeding__Enabled", "true");
+        Environment.SetEnvironmentVariable("SuperAdmin__Email", TestData.SuperAdminEmail);
+        Environment.SetEnvironmentVariable("SuperAdmin__Password", TestData.SuperAdminPassword);
+        Environment.SetEnvironmentVariable("SuperAdmin__DisplayName", "Test Super Admin");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

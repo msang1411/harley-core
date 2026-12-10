@@ -69,9 +69,10 @@ public sealed class JwksConsumerTests(IdentityApiFactory factory) : ApiTestBase(
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    private static async Task<HttpResponseMessage> Send(WebApplication consumer, string? accessToken)
+    private static async Task<HttpResponseMessage> Send(
+        WebApplication consumer, string? accessToken, string path = "/whoami")
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/whoami");
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
         if (accessToken is not null)
         {
             request.Headers.Authorization = new("Bearer", accessToken);
@@ -105,10 +106,52 @@ public sealed class JwksConsumerTests(IdentityApiFactory factory) : ApiTestBase(
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();
+
         app.MapGet("/whoami", (ClaimsPrincipal user) => Results.Ok(new { userId = user.GetUserId() }))
             .RequireAuthorization();
 
+        app.MapGet("/admin-only", () => Results.Ok())
+            .RequireAuthorization(policy => policy.RequireRole(AppRoles.BlogAdmin));
+
         await app.StartAsync();
         return app;
+    }
+
+    [Fact]
+    public async Task Consumer_RoleProtectedEndpoint_RejectsAUserWithoutTheRole()
+    {
+        var (auth, _) = await RegisterNewUserAsync();
+
+        await using var consumer = await StartConsumerAsync();
+        var response = await Send(consumer, auth.AccessToken, "/admin-only");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Consumer_RoleProtectedEndpoint_AcceptsAUserWhoHoldsTheRole()
+    {
+        var (auth, _) = await RegisterNewUserAsync();
+        var user = await GetUserAsync(auth.AccessToken);
+        await GrantRoleAsync(user.Id, AppRoles.BlogAdmin);
+        var refreshed = await ReadAuthAsync(await RefreshAsync(auth.RefreshToken));
+
+        await using var consumer = await StartConsumerAsync();
+        var response = await Send(consumer, refreshed.AccessToken, "/admin-only");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Consumer_SuperAdmin_PassesRolePoliciesWithoutHoldingTheRole()
+    {
+        // Proves the bypass handler registered by AddJwtAuthentication works end to end.
+        var admin = await LoginSuperAdminAsync();
+        Assert.DoesNotContain(AppRoles.BlogAdmin, RolesInToken(admin.AccessToken));
+
+        await using var consumer = await StartConsumerAsync();
+        var response = await Send(consumer, admin.AccessToken, "/admin-only");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 }

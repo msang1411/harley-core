@@ -7,4 +7,8 @@ public static class TestData
 
     // Unique per call so tests never collide on the shared database.
     public static string UniqueEmail() => $"user-{Guid.NewGuid():N}@example.com";
+    
+    // Credentials of the super-admin that the test factory seeds through environment variables.
+    public const string SuperAdminEmail = "superadmin@example.com";
+    public const string SuperAdminPassword = "SuperAdm1nPass";
 }
