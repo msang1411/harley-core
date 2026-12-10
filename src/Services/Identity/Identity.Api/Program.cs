@@ -1,8 +1,11 @@
+using BuildingBlocks.Common.Authorization;
+using Identity.Api.Authorization;
 using Identity.Api.Endpoints;
 using Identity.Application;
 using Identity.Infrastructure;
 using Identity.Infrastructure.Authentication;
 using Identity.Infrastructure.Persistence;
+using Identity.Infrastructure.Seeding;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -27,12 +30,14 @@ builder.Services.AddOptions<JwtOptions>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 
+builder.Services.Configure<SuperAdminOptions>(
+    builder.Configuration.GetSection(SuperAdminOptions.SectionName));
+
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddHealthChecks().AddNpgSql(connectionString, name: "postgres");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
-builder.Services.AddAuthorization();
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
     .Configure<JwtTokenService, IOptions<JwtOptions>>((options, tokenService, jwt) =>
     {
@@ -52,6 +57,10 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         };
     });
 
+builder.Services.AddSuperAdminBypass();
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AuthPolicies.SuperAdmin, policy => policy.RequireRole(AppRoles.SuperAdmin));
+
 var app = builder.Build();
 
 if (app.Configuration.GetValue<bool>("Database:AutoMigrate"))
@@ -59,6 +68,12 @@ if (app.Configuration.GetValue<bool>("Database:AutoMigrate"))
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.MigrateAsync();
+}
+
+if (app.Configuration.GetValue<bool>("Seeding:Enabled"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<IdentitySeeder>().SeedAsync();
 }
 
 app.UseSerilogRequestLogging();
@@ -75,6 +90,7 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/", () => Results.Ok(new { service = "identity", status = "running" }));
 app.MapHealthChecks("/health");
 app.MapAuthEndpoints();
+app.MapRoleEndpoints();
 app.MapWellKnownEndpoints();
 
 app.Run();

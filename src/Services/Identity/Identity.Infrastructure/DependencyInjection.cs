@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Identity.Application.Abstractions;
 using Identity.Infrastructure.Authentication;
+using Identity.Infrastructure.Seeding;
 
 namespace Identity.Infrastructure;
 
@@ -26,6 +27,7 @@ public static class DependencyInjection
         services.AddSingleton<JwtTokenService>();
         services.AddSingleton<ITokenService>(sp => sp.GetRequiredService<JwtTokenService>());
         services.AddScoped<IRefreshTokenStore, RefreshTokenStore>();
+        services.AddScoped<IdentitySeeder>();
 
         return services;
     }
