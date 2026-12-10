@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using BuildingBlocks.Common.Authorization;
 
 namespace BuildingBlocks.Common.Authentication;
 
@@ -58,6 +59,8 @@ public static class JwtAuthenticationExtensions
             });
 
         services.AddAuthorization();
+        services.AddSuperAdminBypass();
+        
         return services;
     }
 }

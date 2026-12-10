@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using BuildingBlocks.Common.Authorization;
 
 namespace BuildingBlocks.Common.Authentication;
 
@@ -17,4 +18,8 @@ public static class ClaimsPrincipalExtensions
     /// </summary>
     public static Guid? GetUserId(this ClaimsPrincipal principal) =>
         Guid.TryParse(principal.FindFirst(JwtClaimTypes.Subject)?.Value, out var id) ? id : null;
+
+    /// <summary>True when the caller holds the super-admin role.</summary>
+    public static bool IsSuperAdmin(this ClaimsPrincipal principal) =>
+        principal.IsInRole(AppRoles.SuperAdmin);
 }
