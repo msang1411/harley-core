@@ -40,7 +40,7 @@ Default to **no comment**. Readable names and small methods come first.
 | Identity | Registration, login, JWT issuing, refresh tokens, roles | Done (core flows, validation, roles, integration tests) |
 | Gateway (YARP) | Single entry point, CORS, rate limiting | Done |
 | BuildingBlocks.Common | Shared JWT validation via JWKS, role names, super-admin bypass | Done |
-| Blog | Blog features | Next (Phase 2) |
+| Blog | Blog features | In progress (Phase 2 done: skeleton, policies, `/me`) |
 | Finance (`lazy-finance`) | Money management | Planned |
 | English | English learning features | Planned |
 
@@ -73,8 +73,14 @@ harley-core/
 │           ├── Identity.Application/     # Use cases, DTOs, validators, abstractions
 │           ├── Identity.Infrastructure/  # EF Core, JWT signing, stores, seeding
 │           └── Identity.Api/             # Program.cs, endpoints, Dockerfile (port 5001 locally)
+│       └── Blog/
+│           ├── Blog.Domain/              # Entities
+│           ├── Blog.Application/         # Use cases and abstractions
+│           ├── Blog.Infrastructure/      # EF Core (schema "blog"), stores
+│           └── Blog.Api/                 # Program.cs, endpoints, policies, Dockerfile (port 5002 locally)
 ├── tests/
 │   └── Identity.Tests/                   # Validator unit tests + integration tests (Testcontainers)
+│   └── Blog.Tests/                       # Integration tests with a fake token issuer (Testcontainers)
 ├── docker/postgres/init.sql              # Creates one database per service
 ├── docker-compose.yml
 ├── Directory.Build.props                 # Shared settings (net9.0, nullable, implicit usings)
@@ -98,6 +104,7 @@ Future services follow the same pattern under `src/Services/<Name>/`. Very simpl
 8. Do not add a message broker (RabbitMQ, etc.) until there is a concrete need for async cross-service communication.
 9. **Services validate JWTs themselves.** The Gateway does not validate tokens; it only routes, applies CORS, and rate limits. Never assume the Gateway is the only way to reach a service.
 10. **Internal endpoints are not routed by the Gateway** (`/health`, `/.well-known/*`). Add a Gateway route only when an endpoint must be public.
+Because services expose resources at their root, the Gateway also blocks `/api/<app>/health`, `/.well-known`, `/openapi` and `/scalar` with a middleware (404).
 
 ## Identity service
 
@@ -145,6 +152,7 @@ Design decisions that must be preserved:
 - The Gateway's own `/` and `/health` stay outside `/api` (infrastructure endpoints).
 - Services must not emit absolute or prefixed URLs (for example `Location` headers), because they do not know their public path. Media URLs inside post HTML are stored as relative paths (`/api/blog/media/{id}`).
 - The frontend lives in a **separate repository**. In production the frontend and `/api` are served from the same domain through a reverse proxy, so no CORS is needed there. In development the frontend dev server proxies `/api` to the Gateway (`http://localhost:8080`). The Gateway's CORS policy remains for development setups that use a different origin.
+- Routes per app: `/api/auth/*` to Identity, `/api/blog/*` to Blog (prefix `/api/blog` stripped). A middleware in `Program.cs` returns 404 for infrastructure paths under `/api/<app>/` (see rule 10). Add a cluster and a catch-all route for every new service, and keep the middleware regex in sync if new infrastructure paths appear.
 
 ## Roles and apps
 
@@ -160,6 +168,17 @@ Design decisions that must be preserved:
 - Every role grant and removal writes an `AUDIT:` log line.
 - Adding a role: add it to `AppRoles` (and to `MemberRoleByApp` if it is an activatable member role). The seeder creates it on the next start.
 - Blog shows `DisplayName`, never the email. App-specific data in other services is created lazily on the first request, keyed by `UserId`.
+
+## Blog service
+
+- Ports: Blog 5002 locally (8080 inside Docker). Database `blog_db`, EF schema `blog`.
+- Authentication through `AddJwtAuthentication` (Common). Policies live in `Blog.Api/Authorization/BlogPolicies.cs`: `blog.comment` (member, writer, admin), `blog.write` (writer, admin), `blog.moderate` (admin). Super-admin passes all of them.
+- Use `IAuthorizationService` or `RequireAuthorization(policy)` with these policy names; never hard-code role names in endpoints.
+- `GET /me` returns user id, display name, roles and `permissions` (`canComment`, `canWrite`, `canModerate`). The frontend uses it to decide which actions to show.
+- `AuthorProfile (UserId, DisplayName)` is a local copy of the display name so Blog never calls Identity. It is created lazily and only for users who can comment, through the atomic upsert in `AuthorProfileStore.EnsureAsync`. Every write use case (posts, comments) must call `IAuthorProfileService.EnsureAsync` so author names stay fresh.
+- Never store or return emails. Author names always come from `AuthorProfile`.
+- `Result<T>` and the validation filter do not exist in Blog yet. When Phase 3 needs them, move them into `BuildingBlocks.Common` instead of copying them from Identity.
+- Docker: `Jwt__MetadataAddress` points to `http://identity-api:8080/...` (internal host), never to the Gateway.
 
 ## BuildingBlocks.Common: JWT validation for downstream services
 
@@ -203,6 +222,15 @@ docker compose up -d --build
 dotnet ef migrations add <MigrationName> \
   -p src/Services/Identity/Identity.Infrastructure \
   -s src/Services/Identity/Identity.Api \
+  -o Persistence/Migrations
+
+# Run the Blog API locally (http://localhost:5002); Identity must be running for token validation
+dotnet run --project src/Services/Blog/Blog.Api
+
+# Add a Blog migration
+dotnet ef migrations add <MigrationName> \
+  -p src/Services/Blog/Blog.Infrastructure \
+  -s src/Services/Blog/Blog.Api \
   -o Persistence/Migrations
 
 # Quick checks (internal, directly against Identity)
@@ -255,6 +283,7 @@ Notes:
 - `JwksConsumerTests` is a contract test: it starts a tiny host that uses `BuildingBlocks.Common` and validates tokens issued by Identity, including role-protected endpoints and the super-admin bypass, so changes to the JWKS, discovery, or role claims cannot silently break downstream services.
 - Critical Identity scenarios covered: register, login, lockout, `/auth/me`, refresh rotation, reuse detection, concurrent refresh, logout, JWKS, role seeding, app activation, role management.
 - `dotnet test` requires Docker to be running.
+- `Blog.Tests` does not run Identity. `TestJwtIssuer` signs tokens with a throwaway key and serves the discovery document and JWKS through a stub `BackchannelHttpHandler`, so tests can also craft bad tokens (expired, wrong audience, foreign key). The contract between the real Identity and `BuildingBlocks.Common` is covered by `Identity.Tests/JwksConsumerTests`. Use `NewToken(userId, displayName, roles)` in tests instead of calling Identity. Tests call Blog directly with unprefixed paths (`/me`).
 
 ## Known issues
 
@@ -282,8 +311,8 @@ Notes:
 
 0. Phase 0 (done): public API under `/api`, Gateway strips the prefix.
 1. Phase 1 (done): role system in Identity (`DisplayName`, role seeding, super-admin seeding, app activation, role management endpoints, super-admin handler and `AppRoles` in `BuildingBlocks.Common`).
-2. Phase 2 (next): Blog service skeleton (four projects, `blog_db`, Dockerfile, Compose, Gateway route `/api/blog`, JWT via `BuildingBlocks.Common`, policies `blog.comment`, `blog.write`, `blog.moderate`, test infrastructure).
-3. Phase 3: categories and tags.
+2. Phase 2 (done): Blog service skeleton (four projects, `blog_db`, Dockerfile, Compose, Gateway route `/api/blog`, JWT via `BuildingBlocks.Common`, policies `blog.comment`, `blog.write`, `blog.moderate`, test infrastructure).
+3. Phase 3 (next): categories and tags.
 4. Phase 4: posts (workflow Draft, PendingReview, Published, Rejected, Unpublished; server-side HTML sanitizer; Vietnamese-aware slugs; pagination and filtering).
 5. Phase 5: image upload (magic-byte validation, EXIF stripping, `IMediaStorage`).
 6. Phase 6: comments (plain text, soft delete, moderation, rate limiting at the Gateway).
