@@ -39,6 +39,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Blog.Domain", "src\Services
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Blog.Infrastructure", "src\Services\Blog\Blog.Infrastructure\Blog.Infrastructure.csproj", "{4EB1E3FE-AEE9-4F82-9563-3992048FED97}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Blog.Tests", "tests\Blog.Tests\Blog.Tests.csproj", "{127BE528-1792-49AF-962D-49241B0132AF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -181,6 +183,18 @@ Global
 		{4EB1E3FE-AEE9-4F82-9563-3992048FED97}.Release|x64.Build.0 = Release|Any CPU
 		{4EB1E3FE-AEE9-4F82-9563-3992048FED97}.Release|x86.ActiveCfg = Release|Any CPU
 		{4EB1E3FE-AEE9-4F82-9563-3992048FED97}.Release|x86.Build.0 = Release|Any CPU
+		{127BE528-1792-49AF-962D-49241B0132AF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{127BE528-1792-49AF-962D-49241B0132AF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{127BE528-1792-49AF-962D-49241B0132AF}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{127BE528-1792-49AF-962D-49241B0132AF}.Debug|x64.Build.0 = Debug|Any CPU
+		{127BE528-1792-49AF-962D-49241B0132AF}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{127BE528-1792-49AF-962D-49241B0132AF}.Debug|x86.Build.0 = Debug|Any CPU
+		{127BE528-1792-49AF-962D-49241B0132AF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{127BE528-1792-49AF-962D-49241B0132AF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{127BE528-1792-49AF-962D-49241B0132AF}.Release|x64.ActiveCfg = Release|Any CPU
+		{127BE528-1792-49AF-962D-49241B0132AF}.Release|x64.Build.0 = Release|Any CPU
+		{127BE528-1792-49AF-962D-49241B0132AF}.Release|x86.ActiveCfg = Release|Any CPU
+		{127BE528-1792-49AF-962D-49241B0132AF}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -202,5 +216,6 @@ Global
 		{F826E519-3002-4EEF-9D66-46EFE74E7A73} = {83E9D45F-ADBA-CF6E-AB2A-4D85C289BA50}
 		{D2BEA1DF-24E3-4B48-8CFF-46AE53C4BAE1} = {83E9D45F-ADBA-CF6E-AB2A-4D85C289BA50}
 		{4EB1E3FE-AEE9-4F82-9563-3992048FED97} = {83E9D45F-ADBA-CF6E-AB2A-4D85C289BA50}
+		{127BE528-1792-49AF-962D-49241B0132AF} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal
