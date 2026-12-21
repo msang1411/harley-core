@@ -42,6 +42,26 @@ services:
     ports:
       - "5001:8080"
 
+  blog-api:
+    build:
+      context: .
+      dockerfile: src/Services/Blog/Blog.Api/Dockerfile
+    container_name: harley-blog-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=blog_db;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Database__AutoMigrate: "true"
+      Jwt__MetadataAddress: http://identity-api:8080/.well-known/openid-configuration
+      Jwt__RequireHttpsMetadata: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      identity-api:
+        condition: service_started
+    ports:
+      - "5002:8080"
+
   gateway-api:
     build:
       context: .
@@ -51,8 +71,10 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ReverseProxy__Clusters__identity__Destinations__primary__Address: http://identity-api:8080/
+      ReverseProxy__Clusters__blog__Destinations__primary__Address: http://blog-api:8080/
     depends_on:
       - identity-api
+      - blog-api
     ports:
       - "8080:8080"
 
