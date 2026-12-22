@@ -39,8 +39,8 @@ Default to **no comment**. Readable names and small methods come first.
 |---|---|---|
 | Identity | Registration, login, JWT issuing, refresh tokens, roles | Done (core flows, validation, roles, integration tests) |
 | Gateway (YARP) | Single entry point, CORS, rate limiting | Done |
-| BuildingBlocks.Common | Shared JWT validation via JWKS, role names, super-admin bypass | Done |
-| Blog | Blog features | In progress (Phase 2 done: skeleton, policies, `/me`) |
+| BuildingBlocks.Common | Shared JWT validation via JWKS, role names, super-admin bypass, Result, ToProblem, validation filter | Done |
+| Blog | Blog features | In progress (Phase 3 done: categories, tags) |
 | Finance (`lazy-finance`) | Money management | Planned |
 | English | English learning features | Planned |
 
@@ -67,6 +67,8 @@ harley-core/
 │   │   └── Gateway.Api/                  # YARP reverse proxy, CORS, rate limiting (port 8080)
 │   ├── BuildingBlocks/
 │   │   └── BuildingBlocks.Common/        # JWT validation via JWKS, AppKeys/AppRoles, super-admin handler
+│   │   └── BuildingBlocks.Outcomes/      # Result, Error
+│   │   └── BuildingBlocks.Http/          # ToProblem, ValidationFilter, WithValidation
 │   └── Services/
 │       └── Identity/
 │           ├── Identity.Domain/          # Entities only, no business dependencies
@@ -75,6 +77,7 @@ harley-core/
 │           └── Identity.Api/             # Program.cs, endpoints, Dockerfile (port 5001 locally)
 │       └── Blog/
 │           ├── Blog.Domain/              # Entities
+│           │   └── Slugs/                # SlugGenerator
 │           ├── Blog.Application/         # Use cases and abstractions
 │           ├── Blog.Infrastructure/      # EF Core (schema "blog"), stores
 │           └── Blog.Api/                 # Program.cs, endpoints, policies, Dockerfile (port 5002 locally)
@@ -94,12 +97,12 @@ Future services follow the same pattern under `src/Services/<Name>/`. Very simpl
 
 ## Architecture rules
 
-1. **Dependency direction**: `Domain` <- `Application` <- `Infrastructure` and `Api`. `Domain` references nothing internal. `Application` references only `Domain` (Identity.Application additionally references `BuildingBlocks.Common` for role constants). Never reference `Infrastructure` from `Application`.
+1. **Dependency direction**: `Domain` <- `Application` <- `Infrastructure` and `Api`. `Domain` references nothing internal. `Application` references only `Domain` (Identity.Application additionally references `BuildingBlocks.Common` for role constants). Never reference `Infrastructure` from `Application`. Blog.Application also references BuildingBlocks.Common for Result.
 2. **Interfaces live in Application, implementations live in Infrastructure.** Example: `ITokenService` and `IRefreshTokenStore` are in Application; `JwtTokenService` and `RefreshTokenStore` are in Infrastructure.
 3. **Database per service.** One PostgreSQL instance, one database per service (`identity_db`, `blog_db`, `finance_db`, `english_db`). A service never reads another service's database.
 4. **Only Identity owns users.** Other services store only a `UserId` (Guid) taken from the `sub` claim of the JWT. They validate tokens with `BuildingBlocks.Common` (`AddJwtAuthentication`), which downloads Identity's public key through the OIDC discovery document and the JWKS endpoint, then caches it. They never call Identity per request.
 5. **Share infrastructure, not domain.** `BuildingBlocks.Common` may contain auth setup, role name constants (`AppKeys`, `AppRoles`), the super-admin authorization handler, logging, and error handling helpers. It must never contain entities or domain logic. Identity references it only for the role constants and the super-admin handler; it validates tokens with its own signing key and does not use `AddJwtAuthentication`.
-6. **Use cases return `Result<T>`** (see `Identity.Application/Common/Result.cs`) instead of throwing exceptions for expected failures. Endpoints convert results with `ToProblem()`.
+6. **Use cases return `Result<T>` or `Result`** (`BuildingBlocks.Common.Outcomes`) instead of throwing exceptions for expected failures. Endpoints convert failures with `ToProblem()` (`BuildingBlocks.Common.Http`). Do not name a namespace `Results` inside Common: it would hide `Microsoft.AspNetCore.Http.Results`.
 7. **Endpoints stay thin**: bind the request, call the application service, map the result to an HTTP response. No business logic in endpoints.
 8. Do not add a message broker (RabbitMQ, etc.) until there is a concrete need for async cross-service communication.
 9. **Services validate JWTs themselves.** The Gateway does not validate tokens; it only routes, applies CORS, and rate limits. Never assume the Gateway is the only way to reach a service.
@@ -177,8 +180,12 @@ Design decisions that must be preserved:
 - `GET /me` returns user id, display name, roles and `permissions` (`canComment`, `canWrite`, `canModerate`). The frontend uses it to decide which actions to show.
 - `AuthorProfile (UserId, DisplayName)` is a local copy of the display name so Blog never calls Identity. It is created lazily and only for users who can comment, through the atomic upsert in `AuthorProfileStore.EnsureAsync`. Every write use case (posts, comments) must call `IAuthorProfileService.EnsureAsync` so author names stay fresh.
 - Never store or return emails. Author names always come from `AuthorProfile`.
-- `Result<T>` and the validation filter do not exist in Blog yet. When Phase 3 needs them, move them into `BuildingBlocks.Common` instead of copying them from Identity.
 - Docker: `Jwt__MetadataAddress` points to `http://identity-api:8080/...` (internal host), never to the Gateway.
+- Categories and tags (Phase 3). Public: `GET /categories`, `GET /tags?q=&limit=`. `blog.write`: `POST /tags` (get-or-create, 201 when created, 200 when it already existed). `blog.moderate`: category create/update/delete, tag rename/delete.
+- Slugs come from `Blog.Domain.Slugs.SlugGenerator` (diacritics stripped, `đ` to `d`, `#` to `sharp`, `+` to `plus`, max 80). The **unique index on `Slug`** is the dedupe key, so names that differ only by case or diacritics collide. An empty slug (no letters or digits) is a validation error on `Name`. Renaming regenerates the slug. Lists are ordered by slug.
+- Stores return `WriteOutcome` (`Success`, `NotFound`, `Conflict`) and translate the PostgreSQL unique violation themselves, so Application never sees Npgsql. Writes are atomic (`ExecuteUpdate`, `ExecuteDelete`, insert with conflict handling); never check existence first and write afterwards.
+- Tag search matches the slug prefix of the generated slug, so queries work with or without diacritics.
+- Do not enable `InvariantGlobalization` in Blog: slug generation relies on Unicode normalization (covered by `SlugGeneratorTests`).
 
 ## BuildingBlocks.Common: JWT validation for downstream services
 
@@ -259,7 +266,7 @@ Notes:
 - Use `async`/`await` end to end and pass a `CancellationToken` where a method touches I/O and the signature allows it.
 - Use `DateTime.UtcNow` only; store and compare all times in UTC.
 - Prefer small, focused classes. Do not introduce MediatR, AutoMapper, or similar libraries unless the maintainer asks.
-- Validation: request shape checks (required, max length, format) use FluentValidation. Validators live in `Application` and are attached to endpoints with `.WithValidation<T>()` (an endpoint filter in `Api`). Business rules (duplicate email, password complexity) stay in the application service and ASP.NET Identity. Do not duplicate the password policy in validators.
+- Validation: request shape checks (required, max length, format) use FluentValidation. Validators live in `Application` and are attached to endpoints with `.WithValidation<T>()` (an endpoint filter in `BuildingBlocks.Common.Http`). Business rules (duplicate email, password complexity) stay in the application service and ASP.NET Identity. Do not duplicate the password policy in validators. Each service must call AddValidatorsFromAssembly in AddApplication.
 - Never swallow exceptions silently. Log with Serilog structured logging (`{UserId}` placeholders, not string concatenation).
 - Follow the comment policy above: few comments, summaries only on special methods.
 
@@ -284,12 +291,14 @@ Notes:
 - Critical Identity scenarios covered: register, login, lockout, `/auth/me`, refresh rotation, reuse detection, concurrent refresh, logout, JWKS, role seeding, app activation, role management.
 - `dotnet test` requires Docker to be running.
 - `Blog.Tests` does not run Identity. `TestJwtIssuer` signs tokens with a throwaway key and serves the discovery document and JWKS through a stub `BackchannelHttpHandler`, so tests can also craft bad tokens (expired, wrong audience, foreign key). The contract between the real Identity and `BuildingBlocks.Common` is covered by `Identity.Tests/JwksConsumerTests`. Use `NewToken(userId, displayName, roles)` in tests instead of calling Identity. Tests call Blog directly with unprefixed paths (`/me`).
+- Blog tests use UniqueSuffix() in names so tests never collide on the shared database, and the helpers AdminToken(), WriterToken(), MemberToken(), CreateCategoryAsync(), CreateTagAsync(). Never assert exact list counts for categories or tags, because other tests add rows.
 
 ## Known issues
 
 - Refresh token race: if a losing concurrent request revokes the family before the winning request inserts its new token, the new token stays valid. Fix: after inserting the new token, re-check whether the family was revoked; if so, revoke the new token and return 401.
 - Expired and used refresh tokens are never deleted (a cleanup job is planned).
 - Role changes do not revoke access tokens that were already issued; they take effect after at most one access token lifetime (15 minutes), or immediately on the next refresh.
+- Deleting a category will need to be blocked (409) once posts reference it: map the foreign key violation to WriteOutcome.Conflict in CategoryStore.DeleteAsync (Phase 4). Unused tags are never cleaned up.
 
 ## Git workflow
 
