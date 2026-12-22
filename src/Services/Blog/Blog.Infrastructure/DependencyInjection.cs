@@ -1,4 +1,6 @@
+using Blog.Application.Categories;
 using Blog.Application.Profiles;
+using Blog.Application.Tags;
 using Blog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +13,8 @@ public static class DependencyInjection
     {
         services.AddDbContext<BlogDbContext>(o => o.UseNpgsql(connectionString));
         services.AddScoped<IAuthorProfileStore, AuthorProfileStore>();
+        services.AddScoped<ICategoryStore, CategoryStore>();
+        services.AddScoped<ITagStore, TagStore>();
         return services;
     }
 }
