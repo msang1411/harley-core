@@ -1,5 +1,5 @@
 using Identity.Application.Auth;
-using Identity.Application.Common;
+using BuildingBlocks.Common.Outcomes;
 
 namespace Identity.Application.Roles;
 

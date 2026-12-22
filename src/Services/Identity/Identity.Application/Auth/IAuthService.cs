@@ -1,4 +1,4 @@
-using Identity.Application.Common;
+using BuildingBlocks.Common.Outcomes;
 
 namespace Identity.Application.Auth;
 

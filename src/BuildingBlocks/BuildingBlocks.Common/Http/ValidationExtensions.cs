@@ -1,10 +1,10 @@
-using Identity.Api.Filters;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 
-namespace Identity.Api.Extensions;
+namespace BuildingBlocks.Common.Http;
 
 public static class ValidationExtensions
 {
-    // Small helper so endpoints read as ".WithValidation<RegisterRequest>()".
     public static RouteHandlerBuilder WithValidation<T>(this RouteHandlerBuilder builder) where T : class =>
         builder.AddEndpointFilter<ValidationFilter<T>>();
 }

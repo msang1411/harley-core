@@ -2,7 +2,7 @@ using System.Security.Claims;
 using BuildingBlocks.Common.Authentication;
 using BuildingBlocks.Common.Authorization;
 using Identity.Api.Authorization;
-using Identity.Api.Extensions;
+using BuildingBlocks.Common.Http;
 using Identity.Application.Roles;
 
 namespace Identity.Api.Endpoints;

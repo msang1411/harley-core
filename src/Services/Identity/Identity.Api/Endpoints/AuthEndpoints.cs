@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using Identity.Api.Extensions;
+using BuildingBlocks.Common.Http;
 using Identity.Application.Auth;
 
 namespace Identity.Api.Endpoints;

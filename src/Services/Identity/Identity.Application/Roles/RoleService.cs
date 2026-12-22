@@ -4,6 +4,7 @@ using Identity.Application.Common;
 using Identity.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
+using BuildingBlocks.Common.Outcomes;
 
 namespace Identity.Application.Roles;
 
