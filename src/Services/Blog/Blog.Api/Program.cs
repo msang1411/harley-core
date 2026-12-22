@@ -48,6 +48,8 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/", () => Results.Ok(new { service = "blog", status = "running" }));
 app.MapHealthChecks("/health");
 app.MapMeEndpoints();
+app.MapCategoryEndpoints();
+app.MapTagEndpoints();
 
 app.Run();
 
